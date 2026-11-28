@@ -1195,14 +1195,11 @@
         </div>
 
             <!-- Form Element -->
-            <form id="project-inquiry-form" action="https://formsubmit.co/adsilva@absolutemotion.in" method="POST"
+            <form id="project-inquiry-form" action="/api/send-inquiry" method="POST"
               class="space-y-4 sm:space-y-5" onsubmit="handleFormSubmit(event)">
 
-              <!-- FormSubmit Hidden Helpers -->
-              <input type="text" name="_honey" style="display:none">
-              <input type="hidden" name="_captcha" value="false">
-              <input type="hidden" name="_subject" value="New Project Inquiry - Absolute Motion Website">
-              <input type="hidden" name="_template" value="table">
+              <!-- Spam honeypot (hidden from visitors) -->
+              <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true">
 
               <!-- Row 1: Full Name & Company Name -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
@@ -1289,6 +1286,13 @@
                   <span>Submit Project Inquiry</span>
                   <span class="material-symbols-outlined text-[18px]">send</span>
                 </button>
+              </div>
+
+              <!-- Error Notification State (Hidden initially) -->
+              <div id="form-error-message" role="alert" aria-live="assertive"
+                class="hidden p-4 rounded-xl bg-rose-50 border border-rose-200 text-left flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-[20px] text-rose-600 shrink-0">error</span>
+                <p id="form-error-text" class="font-body text-xs sm:text-sm text-rose-800 leading-relaxed"></p>
               </div>
 
             </form>
@@ -1538,58 +1542,100 @@
       }
     }
 
-    // AJAX Form Submission to FormSubmit
-    async function handleFormSubmit(event) {
-      event.preventDefault();
-      const btn = document.getElementById('submit-inquiry-btn');
-      const form = document.getElementById('project-inquiry-form');
-      const successMsg = document.getElementById('form-success-message');
+    // Consultation form submission -> backend email service (/api/send-inquiry)
+    const INQUIRY_ENDPOINT = '/api/send-inquiry';
+    const SUBMIT_BTN_DEFAULT_HTML = `
+        <span>Submit Project Inquiry</span>
+        <span class="material-symbols-outlined text-[18px]">send</span>
+      `;
+    let inquirySubmitting = false;
 
-      btn.disabled = true;
-      btn.innerHTML = `
+    function setInquiryLoading(isLoading) {
+      const btn = document.getElementById('submit-inquiry-btn');
+      btn.disabled = isLoading;
+      btn.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+      btn.innerHTML = isLoading ? `
         <span class="inline-block animate-spin mr-2">⟳</span>
         <span>Submitting Inquiry...</span>
-      `;
+      ` : SUBMIT_BTN_DEFAULT_HTML;
+    }
+
+    function showInquiryError(message) {
+      const box = document.getElementById('form-error-message');
+      document.getElementById('form-error-text').textContent = message;
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function hideInquiryError() {
+      document.getElementById('form-error-message').classList.add('hidden');
+    }
+
+    async function handleFormSubmit(event) {
+      event.preventDefault();
+      if (inquirySubmitting) return; // prevent duplicate submissions
+
+      const form = document.getElementById('project-inquiry-form');
+      const successMsg = document.getElementById('form-success-message');
+      hideInquiryError();
+
+      // 1. Validate mandatory fields (trim whitespace-only input)
+      ['name', 'phone', 'email'].forEach((id) => {
+        const el = document.getElementById(id);
+        el.value = el.value.trim();
+      });
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+
+      const data = Object.fromEntries(new FormData(form).entries());
+
+      inquirySubmitting = true;
+      setInquiryLoading(true);
 
       try {
-        const formData = new FormData(form);
-        const data = Object.fromEntries(formData.entries());
-
-        await fetch('https://formsubmit.co/ajax/adsilva@absolutemotion.in', {
+        // 2. Submit to backend, which sends the email via SMTP
+        const res = await fetch(INQUIRY_ENDPOINT, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify(data)
         });
+        let result = {};
+        try { result = await res.json(); } catch (e) { /* non-JSON response */ }
 
+        if (!res.ok || !result.ok) {
+          let message = result.error || 'We could not send your inquiry right now. Please try again in a moment, or email us directly at adsilva@absolutemotion.in.';
+          if (result.fields) {
+            message += ' ' + Object.values(result.fields).join(' ');
+          }
+          throw new Error(message);
+        }
+
+        // 3. Success only after the email was accepted for delivery
         form.classList.add('hidden');
         successMsg.classList.remove('hidden');
         successMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       } catch (err) {
-        console.warn('Network issue during AJAX submission, attempting native submit fallback:', err);
-        try {
-          form.submit();
-        } catch (e) {
-          form.classList.add('hidden');
-          successMsg.classList.remove('hidden');
-        }
+        console.error('Inquiry submission failed:', err);
+        const offline = err instanceof TypeError;
+        showInquiryError(offline
+          ? 'Network error: we could not reach our server. Please check your connection and try again, or email us directly at adsilva@absolutemotion.in.'
+          : err.message);
+        setInquiryLoading(false);
+      } finally {
+        inquirySubmitting = false;
       }
     }
 
     // Reset Form for another inquiry
     function resetInquiryForm() {
-      const btn = document.getElementById('submit-inquiry-btn');
       const form = document.getElementById('project-inquiry-form');
       const successMsg = document.getElementById('form-success-message');
 
       form.reset();
-      btn.disabled = false;
-      btn.innerHTML = `
-        <span>Submit Project Inquiry</span>
-        <span class="material-symbols-outlined text-[18px]">send</span>
-      `;
+      hideInquiryError();
+      setInquiryLoading(false);
       successMsg.classList.add('hidden');
       form.classList.remove('hidden');
     }

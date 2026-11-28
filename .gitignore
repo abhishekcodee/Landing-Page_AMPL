@@ -12,3 +12,10 @@ PROJECT_RULES.md
 VERSION
 model_capabilities.yaml
 
+
+# Dependencies & secrets
+node_modules/
+.env
+.env.*
+!.env.example
+.vercel/
