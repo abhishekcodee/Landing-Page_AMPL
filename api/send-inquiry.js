@@ -33,10 +33,10 @@ async function sendViaFormSubmit(to, data, email, siteOrigin) {
   const endpoint = process.env.FORMSUBMIT_ENDPOINT || `https://formsubmit.co/ajax/${encodeURIComponent(to)}`;
   const payload = {
     'Full Name': data.name,
-    'Company Name': data.company || 'Not provided',
     'Phone Number': data.phone,
     'Email Address': data.email,
-    'Project Requirements / Machine Specifications': data.message || 'Not provided',
+    ...(data.company ? { 'Company Name': data.company } : {}),
+    ...(data.message ? { 'Project Requirements': data.message } : {}),
     'Submission Date & Time': email.submittedAt,
     'Inquiry Status': 'New',
     email: data.email,

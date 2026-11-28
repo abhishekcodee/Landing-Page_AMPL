@@ -18,8 +18,9 @@ Absolute Motion combines precision robotics, advanced motion control, and intell
 3. **Dedicated Consultation & RFQ Section (`#discuss-project`):**
    - Clean, high-converting consultation form placed directly above the footer.
    - Smooth scroll anchor: clicking "Discuss Your Project" anywhere on the page glides smoothly down to this form.
-   - Mandatory fields: **Full Name**, **Phone Number**, **Email Address**.
-   - Optional fields: **Company Name**, **Machine Specifications / Requirements**.
+   - Heading: *"Have an Automation Challenge? Let's Build a Smarter Solution."*
+   - Three mandatory fields only: **Full Name**, **Phone Number**, **Email Address**.
+   - A thank-you confirmation appears after a successful submission.
    - Automated routing: Submissions are posted to the serverless backend (`/api/send-inquiry`), which emails the complete inquiry to **`adsilva@absolutemotion.in`** over SMTP (visitor's email set as Reply-To).
 4. **Formal Corporate Footer:** Complete facility credentials in TTC Industrial Area, Rabale MIDC, Navi Mumbai, verified contact desk, and official social channels (Instagram, Facebook, LinkedIn).
 
