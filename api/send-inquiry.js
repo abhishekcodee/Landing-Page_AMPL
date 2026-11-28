@@ -5,10 +5,15 @@
  * Serverless function (Vercel Node.js runtime) that emails every
  * "Request an Engineering Consultation" submission via SMTP.
  *
- * All credentials come from environment variables (never from the browser):
- *   SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS  – SMTP server login
- *   MAIL_FROM   – verified company sender, e.g. "Absolute Motion Website <noreply@absolutemotion.in>"
- *   MAIL_TO     – notification recipient (defaults to adsilva@absolutemotion.in)
+ * Delivery modes (chosen automatically on the server, never in the browser):
+ *   1. SMTP (preferred, when SMTP_HOST/SMTP_USER/SMTP_PASS are set):
+ *        SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS – SMTP login
+ *        MAIL_FROM – verified company sender, e.g. "Absolute Motion Website <noreply@absolutemotion.in>"
+ *   2. Zero-config relay (default when SMTP is not configured): the server posts the
+ *      inquiry to FormSubmit.co, which emails it to the recipient. No password needed;
+ *      the recipient clicks a one-time activation link FormSubmit sends on first use.
+ *        FORMSUBMIT_ENDPOINT – optional; the random alias FormSubmit gives after activation
+ *   MAIL_TO – notification recipient (defaults to adsilva@absolutemotion.in)
  */
 
 const nodemailer = require('nodemailer');
@@ -17,6 +22,61 @@ const { validateInquiry, buildInquiryEmail } = require('../lib/inquiry-email');
 const DEFAULT_RECIPIENT = 'adsilva@absolutemotion.in';
 
 let cachedTransporter = null;
+
+function smtpConfigured() {
+  const { SMTP_HOST, SMTP_USER, SMTP_PASS } = process.env;
+  return Boolean(SMTP_HOST && SMTP_USER && SMTP_PASS);
+}
+
+/** Server-side relay through FormSubmit.co (no credentials required). */
+async function sendViaFormSubmit(to, data, email, siteOrigin) {
+  const endpoint = process.env.FORMSUBMIT_ENDPOINT || `https://formsubmit.co/ajax/${encodeURIComponent(to)}`;
+  const payload = {
+    'Full Name': data.name,
+    'Company Name': data.company || 'Not provided',
+    'Phone Number': data.phone,
+    'Email Address': data.email,
+    'Project Requirements / Machine Specifications': data.message || 'Not provided',
+    'Submission Date & Time': email.submittedAt,
+    'Inquiry Status': 'New',
+    email: data.email,
+    _replyto: data.email,
+    _subject: email.subject,
+    _template: 'table',
+    _captcha: 'false',
+  };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Origin: siteOrigin,
+        Referer: siteOrigin + '/',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let result = {};
+    try { result = JSON.parse(text); } catch (e) { /* non-JSON */ }
+    const ok = res.ok && (result.success === true || result.success === 'true');
+    if (!ok) {
+      throw new Error(`FormSubmit ${res.status}: ${result.message || text.slice(0, 200)}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getSiteOrigin(req) {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, '');
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'absolutemotion.in';
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  return `${proto}://${host}`;
+}
 
 function getTransporter() {
   if (cachedTransporter) return cachedTransporter;
@@ -90,6 +150,10 @@ module.exports = async function handler(req, res) {
   const email = buildInquiryEmail(data, new Date());
 
   try {
+    if (!smtpConfigured()) {
+      await sendViaFormSubmit(to, data, email, getSiteOrigin(req));
+      return send(res, 200, { ok: true, submittedAt: email.submittedAt });
+    }
     const info = await getTransporter().sendMail({
       from,
       to,

@@ -76,6 +76,13 @@ To preview the landing page locally:
 ## ✉️ Consultation Form Email Setup (Production)
 
 The form sends every submission to `adsilva@absolutemotion.in` through `POST /api/send-inquiry`.
+
+**Zero-config mode (default):** with no SMTP variables set, the backend relays the inquiry through
+FormSubmit.co — no password needed. On first use FormSubmit emails an **Activate Form** link to
+`adsilva@absolutemotion.in`; click it once and every later submission is delivered automatically.
+
+**SMTP mode (optional, best deliverability):** set the variables below and the backend sends the
+branded HTML email from your own company mailbox instead.
 The site must be deployed on a host that runs the `api/` functions (Vercel, zero-config). A purely static
 host such as GitHub Pages cannot run the backend.
 
